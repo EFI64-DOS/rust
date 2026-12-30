@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Translate rustc's static GNU-style link line to AMD64 COFF, then EDOS."""
+import os,sys,subprocess,tempfile,struct
+from pathlib import Path
+
+sdk=Path(__file__).resolve().parents[1]
+runtime=sdk/'lib/rustlib/x86_64-unknown-efi64dos'
+def package(path):
+    data=path.read_bytes()
+    def read(fmt,off): return struct.unpack_from('<'+fmt,data,off)
+    pe,=read('I',60)
+    opt=pe+24
+    if data[pe:pe+4]!=b'PE\0\0' or read('H',opt)!=(0x20b,) or any(read('Q',opt+i)[0] for i in (120,184,216)):
+        sys.exit('expected a static PE32+ link without DLL imports or TLS')
+    entry,_,base=read('IIQ',opt+16)
+    size,=read('I',opt+56)
+    if not 0<size<=(1<<31)-(4<<20): sys.exit('image exceeds EDOS limit')
+    image=bytearray(size)
+    split=size
+    used=0
+    for i in range(read('H',pe+6)[0]):
+        off=opt+read('H',pe+20)[0]+40*i
+        va,n,raw=read('III',off+12)
+        flags,=read('I',off+36)
+        if flags&0x80000000: split=min(split,va)
+        if flags&0x20000000 and va>=split: sys.exit('invalid code layout')
+        if n:
+            if va+n>size or raw+n>len(data): sys.exit('invalid section bounds')
+            image[va:va+n]=data[raw:raw+n]
+            if data[off:off+6]!=b".reloc": used=max(used,va+n)
+    if not entry<split<=used or split%4096: sys.exit('missing EDOS page boundary')
+    pos,n=read('II',opt+152)
+    end=pos+n
+    sites=[]
+    while pos<end:
+        page,span=struct.unpack_from('<II',image,pos)
+        if span<8 or span%2 or pos+span>end: sys.exit('invalid relocations')
+        for (item,) in struct.iter_unpack('<H',image[pos+8:pos+span]):
+            if not item: continue
+            if item>>12!=10: sys.exit('non-DIR64 relocation')
+            sites.append(page+(item&4095))
+        pos+=span
+    # EDOS maps the unused first page at __ImageBase. Keep unwind RVAs
+    # for stack diagnostics without retaining Windows loader headers.
+    pdata,span=read("II",opt+136)
+    if pdata+span>used or span%12: sys.exit("invalid exception directory")
+    struct.pack_into("<III",image,0,pdata,span,used)
+    stack=int(os.environ.get('EDOS_RUST_STACK','4194304'))
+    if not 65536<=stack<=256<<20: sys.exit('invalid EDOS_RUST_STACK byte count')
+    header=struct.pack('<4sHHQQQQIIQQ',b'EDOS',1,31,entry,used,size,64+used,len(sites),stack,base,split)
+    return header+image[:used]+struct.pack(f'<{len(sites)}Q',*sorted(sites))
+
+args=iter(sys.argv[1:])
+inputs=[]
+for arg in args:
+    if arg=='-o': output=Path(next(args))
+    elif arg=='-L': inputs.append('/libpath:'+next(args))
+    elif arg.startswith('-L'): inputs.append('/libpath:'+arg[2:])
+    elif arg=='-ldl': pass
+    elif arg.startswith('-l'): inputs.append('lib'+arg[2:]+'.a')
+    elif arg in ('-Bstatic','-Bdynamic','--gc-sections','-static','-nostdlib','--eh-frame-hdr','--as-needed','--no-as-needed','-O1','-s','--strip-debug','--strip-all'): pass
+    elif arg=='-z': next(args)
+    elif arg.startswith('-'): sys.exit('unsupported EDOS linker argument: '+arg)
+    else: inputs.append(arg)
+with tempfile.TemporaryDirectory() as tmp:
+    pe=Path(tmp)/'image.pe'
+    result=subprocess.run([os.getenv('LLD_LINK','lld-link'),'/machine:x64','/subsystem:console','/nodefaultlib',
+        '/opt:ref','/entry:_start','/dynamicbase','/out:'+str(pe),*([os.environ['EDOS_BUILTINS']] if 'EDOS_BUILTINS' in os.environ else []),*inputs,
+        runtime/'syscalls.obj',runtime/'glue.obj',sdk/'lib/libefi64dos_musl.a'])
+    if result.returncode: sys.exit(result.returncode)
+    output.write_bytes(package(pe))

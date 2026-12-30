@@ -1,0 +1,21 @@
+{
+  "arch": "x86_64",
+  "os": "efi64dos",
+  "env": "msvc",
+  "llvm-target": "x86_64-pc-windows-msvc",
+  "data-layout": "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+  "target-pointer-width": 64,
+  "cpu": "x86-64",
+  "max-atomic-width": 64,
+  "binary-format": "coff",
+  "archive-format": "coff",
+  "linker-flavor": "gnu",
+  "linker": "efi64dos-rust-link",
+  "exe-suffix": ".exe",
+  "disable-redzone": true,
+  "panic-strategy": "abort",
+  "relocation-model": "pic",
+  "singlethread": false,
+  "emit-debug-gdb-scripts": false,
+  "crt-objects-fallback": "false"
+}

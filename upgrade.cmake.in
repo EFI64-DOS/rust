@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Multiple hashes of one crate in a sysroot cause rustc E0464. Preserve
+# previous SDK archives outside rustc's search directory on upgrade.
+set(dst "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/@rust_dir@")
+file(GLOB incoming "@CMAKE_CURRENT_BINARY_DIR@/lib/lib*.rlib" "@CMAKE_CURRENT_BINARY_DIR@/lib/lib*.rmeta")
+foreach(path IN LISTS incoming)
+    get_filename_component(name "${path}" NAME)
+    if(name MATCHES "^(lib[A-Za-z0-9_]+)-[0-9a-f]+[.](rlib|rmeta)$")
+        file(GLOB previous "${dst}/lib/${CMAKE_MATCH_1}-*.${CMAKE_MATCH_2}")
+        foreach(old IN LISTS previous)
+            get_filename_component(old_name "${old}" NAME)
+            if(old_name MATCHES "-[0-9a-f]+[.](rlib|rmeta)$" AND NOT EXISTS "@CMAKE_CURRENT_BINARY_DIR@/lib/${old_name}")
+                file(MAKE_DIRECTORY "${dst}/previous")
+                file(RENAME "${old}" "${dst}/previous/${old_name}")
+            endif()
+        endforeach()
+    endif()
+endforeach()

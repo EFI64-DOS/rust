@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+import os
+from pathlib import Path
+import sys
+
+sdk = Path(__file__).resolve().parents[1]
+target = "x86_64-unknown-efi64dos"
+root = sdk / "lib/rustlib" / target
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(root))
+from toolchain import compiler
+
+# Target-scoped cc-rs variables leave host build scripts on the host compiler.
+suffix = target.replace("-", "_")
+os.environ.setdefault("CC_" + suffix, str(sdk / "bin/edos-clang"))
+os.environ.setdefault("AR_" + suffix, "/opt/homebrew/opt/llvm/bin/llvm-ar")
+args = sys.argv[1:]
+if args[:1] == ["efi64dos"]:
+    args.pop(0)
+if not args:
+    args = ["build"]
+flags = ["--sysroot", str(sdk), "-Cpanic=abort", "-Cforce-unwind-tables=yes", "-Clinker=" + str(sdk / "bin/efi64dos-rust-link")]
+if args[0] == "test": args.insert(0, "-Zpanic-abort-tests")
+# Use getrandom's runtime-checked x86 backend on this custom target.
+flags.extend(["--cfg", 'getrandom_backend="rdrand"'])
+os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+os.execvp("rustup", ["rustup", "run", compiler(), "cargo", "-Zjson-target-spec",
+                    *args, "--target", str(root / (target + ".json"))])
