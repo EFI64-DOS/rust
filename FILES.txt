@@ -1,0 +1,2 @@
+f00 /usr/share/CARGO-LICENSE.txt
+f01 /usr/bin/cargo.exe
