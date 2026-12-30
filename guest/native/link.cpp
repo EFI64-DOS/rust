@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 LLD_HAS_DRIVER(coff)
@@ -107,6 +108,11 @@ static void package(const string &path, const string &out) {
       fwrite(image.data(), 1, used, f) != used ||
       fwrite(sites.data(), 8, sites.size(), f) != sites.size() || fclose(f))
     fail("write failed");
+  // Set execute bits only for classes allowed to read the linked image.
+  struct stat st;
+  if (stat(out.c_str(), &st) ||
+      chmod(out.c_str(), (st.st_mode & 0666) | ((st.st_mode & 0444) >> 2)))
+    fail("cannot mark linked image executable");
 }
 int main(int argc, char **argv) {
   vector<string> args = {"lld-link",      "/machine:x64", "/subsystem:console",
