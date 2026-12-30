@@ -1,5 +1,5 @@
 https://github.com/EFI64-DOS/gnu/tree/c2e2d94890e76df33ffbcfeb5bee60cfb1e721da
 https://github.com/EFI64-DOS/llvm/tree/c54ce8fc2949cb88af7c4b25f4266d692844e548
 https://github.com/EFI64-DOS/musl-libc/tree/39292e72969b1822441644239ac118e5d484189a
-https://github.com/EFI64-DOS/rust/tree/dd865da4e21d07ca6513211b4671694dcdef1679
+https://github.com/EFI64-DOS/rust/tree/f3927960f4b283fb798ffe5778a2bc353cd6824c
 https://github.com/EFI64-DOS/zlib/tree/8f552e591e0ce23260f3dade07060ec23cd67473
