@@ -41,7 +41,7 @@ if not (repo / ".git").exists():
     if not (repo / ".git").exists():
         sp.run(["git", "init", "-q", repo], check=True)
 if sp.run(["git", "-C", repo, "cat-file", "-e", bt], stderr=sp.DEVNULL).returncode:
-    if repo != build / "backtrace-src":
+    if os.getenv("EDOS_OFFLINE") == "ON" or repo != build / "backtrace-src":
         sys.exit(f"Missing backtrace-rs commit {bt} in {repo}")
     sp.run(["git", "-C", repo, "fetch", "--depth=1",
             "https://github.com/rust-lang/backtrace-rs.git", bt], check=True)
@@ -50,6 +50,8 @@ sp.run([sys.executable, src / "overlay.py", library], check=True)
 
 env = dict(os.environ, CARGO_TARGET_DIR=str(build / "cargo"),
            RUSTFLAGS="-Zforce-unstable-if-unmarked -Cpanic=abort -Cforce-unwind-tables=yes")
+if os.getenv("EDOS_OFFLINE") == "ON":
+    env["CARGO_NET_OFFLINE"] = "true"
 env.pop("CARGO_ENCODED_RUSTFLAGS", None)
 cmd = ["rustup", "run", rust, "cargo", "build", "-Zjson-target-spec",
        "--target", target, "--locked", "--release", "--message-format=json-render-diagnostics",

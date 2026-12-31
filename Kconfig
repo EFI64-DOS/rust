@@ -1,0 +1,5 @@
+config RUST_GUEST
+    bool "Include locally staged rustc, Cargo and sysroot"
+    select SDK
+config BUILD_RUST
+    bool "Build the host Rust cross SDK"

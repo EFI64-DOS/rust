@@ -16,7 +16,8 @@ sys.path.insert(0, str(rust))
 from toolchain import REVISION, TARGET
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--sdk", type=Path, required=True)
+parser.add_argument("--sdk", type=Path)
+parser.add_argument("--linker-only", action="store_true", help="Build just guest lld-link.exe")
 parser.add_argument("--llvm", type=Path, default=Path("build/llvm"))
 parser.add_argument("--work", type=Path, default=Path("build/native"))
 parser.add_argument("--sources", type=Path, default=Path("cmake-build-debug/rust/compiler-sources"))
@@ -24,7 +25,8 @@ parser.add_argument("--stage", type=Path, required=True)
 parser.add_argument("-j", type=int, default=4)
 parser.add_argument("--offline", action="store_true")
 args = parser.parse_args()
-sdk, work, ll, stage = (p.resolve() for p in (args.sdk, args.work, args.llvm, args.stage))
+if not args.linker_only and not args.sdk: parser.error("--sdk is required for Rust")
+work, ll, stage = (p.resolve() for p in (args.work, args.llvm, args.stage))
 src = args.sources.resolve() / REVISION
 lld = llvm / "upstream/lld"
 obj = work / "lld"
@@ -42,13 +44,15 @@ def write(path, text):
 
 for key in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH"):
     os.environ.pop(key, None)
-os.environ.update(PATH=str(sdk / "bin") + os.pathsep + os.environ["PATH"],
-                  RUSTC_BOOTSTRAP="1", CARGO_TARGET_DIR=str(work / "compiler-target"))
-run(sys.executable, rust / "prepare_compiler.py", args.sources)
-if not args.offline:
-    for directory in (src, src / "src/tools/cargo"):
-        run("cargo", "efi64dos", "fetch", cwd=directory)
-run(sys.executable, here / "port.py", src)
+if not args.linker_only:
+    sdk = args.sdk.resolve()
+    os.environ.update(PATH=str(sdk / "bin") + os.pathsep + os.environ["PATH"],
+                      RUSTC_BOOTSTRAP="1", CARGO_TARGET_DIR=str(work / "compiler-target"))
+    run(sys.executable, rust / "prepare_compiler.py", args.sources)
+    if not args.offline:
+        for directory in (src, src / "src/tools/cargo"):
+            run("cargo", "efi64dos", "fetch", cwd=directory)
+    run(sys.executable, here / "port.py", src)
 run("cmake", "--build", rt, "-j", str(args.j))
 run("cmake", "--build", ll / "guest", "-j", str(args.j), "--target",
     "LLVMCoverage", "LLVMLTO", "LLVMDTLTO", "LLVMWindowsDriver", "LLVMWindowsManifest")
@@ -58,7 +62,7 @@ write(obj / "lld/Common/Version.inc", '#define LLD_VERSION_STRING "24.0.0git"\n'
 write(obj / "VCSVersion.inc", "")
 driver = [sys.executable, llvm / "driver.py", "--work", ll, "--with-llvm", "-Os"]
 includes = ["-I" + str(lld / "include"), "-I" + str(obj)]
-wrappers = sorted((src / "compiler/rustc_llvm/llvm-wrapper").glob("*.cpp"))
+wrappers = [] if args.linker_only else sorted((src / "compiler/rustc_llvm/llvm-wrapper").glob("*.cpp"))
 sources = sorted((lld / "Common").glob("*.cpp")) + sorted((lld / "COFF").glob("*.cpp"))
 # The no-exceptions libc++ runtime cannot construct std::future. Keep
 # upstream's deferred reads and invoke the closures on the linker thread.
@@ -89,6 +93,9 @@ def compile_object(source):
 with ThreadPoolExecutor(args.j) as pool:
     objects = list(pool.map(compile_object, sources))
     shim = list(pool.map(compile_object, wrappers))
+run(*driver, "-std=c++20", *includes, llvm / "src/lld-link.cpp", *objects,
+    "-o", bins / "lld-link.exe")
+if args.linker_only: sys.exit(0)
 run(*driver, "-std=c++20", *includes, here / "link.cpp", *objects,
     "-o", bins / "efi64dos-rust-link.exe")
 

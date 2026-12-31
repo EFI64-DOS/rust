@@ -5,7 +5,7 @@ set(RUST_BACKTRACE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/upstream/library/backtrac
     "Optional local backtrace-rs Git checkout")
 file(GLOB platform CONFIGURE_DEPENDS src/*.rs)
 add_custom_command(OUTPUT sysroot.stamp
-    COMMAND python3 -B "${CMAKE_CURRENT_SOURCE_DIR}/build.py" "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E env "EDOS_OFFLINE=${CONFIG_OFFLINE}" python3 -B "${CMAKE_CURRENT_SOURCE_DIR}/build.py" "${CMAKE_CURRENT_BINARY_DIR}"
             --backtrace "${RUST_BACKTRACE_SOURCE}"
     COMMAND "${CMAKE_COMMAND}" -E touch sysroot.stamp
     DEPENDS build.py overlay.py toolchain.py ${platform} ${rust_target}.json
